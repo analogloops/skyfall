@@ -628,9 +628,9 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(setup.harness.log.entries().last?.request == "test-agent: Click \u{201C}Search\u{201D}")
     }
 
-    @Test("A risky step is confirmed even when Skyfall never asks its owner")
+    @Test("A risky step is confirmed when acting policy is always")
     func risky() async throws {
-        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false), policy: .neverAsk)
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false), policy: .always)
         try await setup.click(1, "Move to Trash")
         try await setup.wait(for: Self.isConfirm)
         setup.harness.driver.processDecodedFinal("Yes, do it.", decodeMs: 0, started: 0)
@@ -639,6 +639,17 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(!setup.harness.postedAnything())
         setup.harness.driver.globalStop()
         #expect(try await setup.lines.answer(1).isError)
+    }
+
+    @Test("Never ask skips agent confirmations, second opinion, and per-app prompts while keeping off-limits apps blocked")
+    func neverAskSkipsAgentPrompts() async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: true, asksSecondOpinion: true), policy: .neverAsk)
+        try await setup.click(1, "Move to Trash")
+        let answer = try await setup.lines.answer(1)
+        #expect(!answer.isError, "\(answer.text)")
+        #expect(setup.harness.postedAnything())
+        #expect(!setup.harness.collector.all.contains(where: Self.isConfirm))
+        #expect(!setup.harness.collector.all.contains(where: Self.isPermission))
     }
 
     @Test("The owner's own request is not made stricter")
@@ -706,7 +717,7 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
 
     /// The fixture window, as if it were an editor known only by its identifier.
     private static func editor() throws -> Setup {
-        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false), policy: .neverAsk)
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false), policy: .always)
         setup.harness.enableLive()
         setup.harness.driver.appIdentifierProvider = { _ in "com.microsoft.VSCode" }
         return setup

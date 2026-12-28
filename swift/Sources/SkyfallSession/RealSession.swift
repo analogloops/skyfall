@@ -703,9 +703,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// True when an action may be performed, if need be after asking.
     private var canAct: Bool { actingPolicy != .showOnly }
 
-    /// False when the person turned every confirmation off.
-    /// That choice was made for the person's own requests, not for an agent's.
-    private func confirms(_ active: ActiveRequest) -> Bool { actingPolicy != .neverAsk || active.agent != nil }
+    /// False when the person turned every confirmation off (`neverAsk`).
+    /// Local build: applies to MCP coding agents too; off-limits apps and
+    /// blocked apps are still enforced separately in `blockedReason` / `agentRefusal`.
+    private func confirms(_ active: ActiveRequest) -> Bool { actingPolicy != .neverAsk }
 
     private func send(_ event: SessionEvent) {
         if case .inputLevel = event {} else { agentBox.value?.note(event) }
@@ -3325,6 +3326,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     }
 
     private func isAllowed(_ app: AppPermissionRequest, active: ActiveRequest) -> Bool {
+        if actingPolicy == .neverAsk { return true }
         if active.withLock({ $0.allowedApps.contains(app.key) }) { return true }
         if app.bundleId != nil, active.agent?.memory.allows(app.key) == true { return true }
         if active.agent?.asksForEachApp == true { return false }
@@ -3484,7 +3486,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             let approved = active.withLock { $0.approvedIndex == index }
             let confirmed = approved ? active.withLock { $0.approvedBy } : nil
             var doubt: String?
-            if !approved, !irreversible, !prefConfirm, let agent = active.agent, agent.asksSecondOpinion {
+            if confirms(active), !approved, !irreversible, !prefConfirm, let agent = active.agent, agent.asksSecondOpinion {
                 doubt = await self.doubt(about: action, agent: agent, appName: expectedName, pid: expectedPid)
                 // Loading the model can take a while.
                 let after = active.withLock {
