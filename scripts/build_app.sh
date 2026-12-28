@@ -206,14 +206,15 @@ printf 'APPL????' > "$app/Contents/PkgInfo"
 echo "==> codesign"
 # Identity order: SIGN_IDENTITY (env) > the first Developer ID Application
 # identity in the keychain > the self-signed "Skyfall Local Development"
-# identity (scripts/setup_local_codesign.sh) > ad-hoc.
+# identity (scripts/setup_local_codesign.sh) > the first Apple Development
+# identity in the keychain > ad-hoc.
 #
-# Developer ID first: privacy grants (Accessibility, Screen Recording,
-# Microphone) are stored against the designated requirement, which for a
-# Developer ID signature is bundle id + team. Local builds then share their
-# grants with the notarized release, and every rebuild keeps them.
-# Local builds skip the secure timestamp so they work offline; the release
-# pass (scripts/sign_app.sh) re-signs with one.
+# Stable signing identity matters: privacy grants (Accessibility, Screen
+# Recording, Input Monitoring, Microphone) are stored against the designated
+# requirement, which for a Developer ID / Apple Development / local-dev
+# certificate is bundle id + certificate identity (not the binary hash), so
+# every rebuild keeps them. Local builds skip the secure timestamp so they
+# work offline; the release pass (scripts/sign_app.sh) re-signs with one.
 sign_identity="${SIGN_IDENTITY:-}"
 local_identity="Skyfall Local Development"
 identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
@@ -225,6 +226,11 @@ fi
 if [[ -z "$sign_identity" ]] && printf '%s\n' "$identities" | grep -Fq "\"$local_identity\""; then
 	sign_identity="$local_identity"
 	echo "    using persistent local signing identity"
+fi
+if [[ -z "$sign_identity" ]]; then
+	sign_identity="$(printf '%s\n' "$identities" |
+		sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
+	[[ -n "$sign_identity" ]] && echo "    using the keychain's Apple Development identity: $sign_identity"
 fi
 [[ -n "$sign_identity" ]] || echo "    no signing identity found: ad-hoc (privacy grants reset on every rebuild)"
 

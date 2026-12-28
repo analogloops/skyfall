@@ -473,7 +473,16 @@ extension RealSession {
         } catch {
             return AgentReply((error as? Refusal)?.text ?? "\(error)", isError: true)
         }
-        guard let screen = await readWindow(target) else {
+        let screen = await readWindow(target)
+        if treeFileOverride == nil, screenProbeOverride == nil,
+            screen == nil || screen?.reading.items.isEmpty == true,
+            !AccessibilityAccess.isGrantedForAllApps() {
+            return AgentReply(
+                "Skyfall does not have Accessibility access to \(target.appName). Grant access to \(target.appName) (or all apps) in System Settings \u{203A} Privacy & Security \u{203A} \(AccessibilityAccess.paneName).",
+                isError: true
+            )
+        }
+        guard let screen else {
             return AgentReply("Skyfall could not read \(target.appName).", isError: true)
         }
         // The title of a page that arrived in the meantime.
